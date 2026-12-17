@@ -62,7 +62,7 @@ hr{border:0;border-top:4px dashed var(--muted);margin:6px 0 24px}
   <div id="how" hidden>
     <p>Share a room code with a friend. A room holds 2 players. Everything is manual, like a real table.</p>
     <p>Each player starts at 15 HP and 3 Eraser Caps. Click a number to type a new value. Decks are 1 to 15 cards. Eraser Cap cards (000001) sit in their own deck, and you can draw from it instead of your Main Deck.</p>
-    <p>Click your deck or side deck to draw. Click a card in your hand, then click an empty slot (Hidden L/R, Attack L/R) to play it. Hidden slots place cards face-down. With a card selected you can flip it, add ATK/HP counters, set status tags, or send it to hand or discard. Click your discard pile to browse it.</p>
+    <p>Click your deck or side deck to draw. Click a card in your hand, then click an empty slot (Hidden L/R, Attack L/R) to play it. Hidden slots place cards face-down. With a card selected you can flip it, add ATK/HP counters, set status tags, or send it to hand or discard. Click your discard pile to browse it. Instant cards are played with the Play instant button (or by clicking a slot): your opponent is shown the card, then it goes to the discard pile.</p>
   </div>
 </section>
 
@@ -113,7 +113,7 @@ hr{border:0;border-top:4px dashed var(--muted);margin:6px 0 24px}
 </section>
 
 <script>
-/* ===== Card database: [id, name, cost, "brawler"|"instant", type]. 000000 is the card back. ===== */
+/* ===== Card database: [id, name, cost, "brawler"|"instant", type]. 000000 is the card back, 000001 is the Eraser Cap. ===== */
 const CARDS=[
   ["000002","School Therapist",0,"instant","None"],
   ["000003", "Nurse",0,"instant","None"],
@@ -177,6 +177,7 @@ const CARDS=[
   ["00003D","That One Guy Who Is Definitely Too Old To Be In School",4,"brawler","Hallway"] //Wowz so long UwU... The name you perv!
   //Thank god I'm done
 ];
+
 const BACK='000000',CAPCARD='000001',DEFAULT_CAPS=5,CAP=15,ZN={H_L:'Hidden L',H_R:'Hidden R',A_L:'Attack L',A_R:'Attack R'},STAT=['Bored','Distracted','Brain Rot','RSS','Mob','Ambidextrous'];
 const $=id=>document.getElementById(id),esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const P=f=>new Promise((ok,no)=>f((e,r)=>e?no(e):ok(r))),rid=()=>Math.random().toString(36).slice(2,9);
@@ -257,16 +258,16 @@ function side(own){
   const p=own?V():(opp||{hp:'-',caps:'-',deck:0,side:0,hand:0,zones:{},discard:[]}),w=own?'me':'opp';
   const st=(k,l,v)=>own?`<span>${l}</span><button class="btn s" data-a="${k}" data-d="-1">-</button><b class="ed" data-a="edit" data-k="${k}">${v}</b><button class="btn s" data-a="${k}" data-d="1">+</button>`:`<span>${l} <b>${v}</b></span>`;
   const Z=n=>{const c=p.zones[n];return `<div class="z bx" data-zone="${n}" data-own="${+own}"><small>${ZN[n]}</small>${c?card(c,own):''}</div>`};
-  const pile=(l,n,a)=>`<div class="pile bx" ${a}><img src="${src(BACK)}" alt=""><b>${n}</b><br>${l}</div>`;
-  const dc=own?p.discard:p.discard,rows=own?['A','H']:['H','A'];
+  const pile=(l,n,a,id)=>`<div class="pile bx" ${a}><img src="${src(id||BACK)}" alt=""><b>${n}</b><br>${l}</div>`;
+  const dc=p.discard,top=dc[dc.length-1],rows=own?['A','H']:['H','A'];
   return `<div class="stats"><b>${own?esc(myName):esc(oppName||'Opponent')}</b>${st('hp','HP',p.hp)}${st('caps','Caps',p.caps)}${own?'<button class="btn s alt" data-a="reset">Reset to 3</button>':''}<span class="m">Hand ${p.hand}</span></div>
   <div class="field"><div>${rows.map(r=>`<div class="zr">${Z(r+'_L')}${Z(r+'_R')}</div>`).join('')}</div>
-  <div class="piles">${pile('Discard '+p.discard.length,'','data-a="dv" data-w="'+w+'"')}${pile('Deck',p.deck,own?'data-a="draw" data-src="deck" data-n="1"':'')}${pile('Eraser',p.side,own?'data-a="draw" data-src="side" data-n="1"':'')}</div></div>
+  <div class="piles">${pile('Discard '+p.discard.length,'','data-a="dv" data-w="'+w+'"',top&&top.up&&top.id)}${pile('Deck',p.deck,own?'data-a="draw" data-src="deck" data-n="1"':'')}${pile('Eraser',p.side,own?'data-a="draw" data-src="side" data-n="1"':'')}</div></div>
   ${dv===w?`<div class="dl">${dc.map(c=>card(c,own)).join('')||'<span class="m">Discard is empty.</span>'}</div>`:''}`}
 function actHtml(){
   const c=sel&&mine(sel),m=view?meta(view):null;
   let h=m?`<img class="pv" src="${src(view)}" alt=""><p>${esc(m[1])}<br><span class="m">cost ${esc(m[2])} | ${esc(m[3])} | ${esc(m[4])}</span></p>`:'<p class="m">Click a card to inspect it.</p>';
-  if(c){const f=zc().includes(c);h+=`<div class="row">${f?'<button class="btn s" data-a="flip">Flip</button>':''}<button class="btn s alt" data-a="tohand">To hand</button><button class="btn s alt" data-a="todisc">To discard</button><button class="btn s alt" data-a="reveal">Reveal</button></div>
+  if(c){const f=zc().includes(c);h+=`<div class="row">${isInst(c)&&!me.discard.includes(c)?'<button class="btn s" data-a="play">Play instant</button>':''}${f?'<button class="btn s" data-a="flip">Flip</button>':''}<button class="btn s alt" data-a="tohand">To hand</button><button class="btn s alt" data-a="todisc">To discard</button><button class="btn s alt" data-a="reveal">Reveal</button></div>
     <div class="row"><select id="dksel"><option value="">Put in deck…</option>${DKOPT.filter(o=>o[0][0]==='d'||String(c.id).toLowerCase()===CAPCARD).map(o=>`<option value="${o[0]}">${o[1]}</option>`).join('')}</select><select id="plsel">${PLOPT.map(o=>`<option value="${o[0]}"${o[0]===place?' selected':''}>${o[1]}</option>`).join('')}</select></div>`;
     if(f)h+=`<div class="row"><span>ATK</span><button class="btn s" data-a="atk" data-d="-1">-</button><button class="btn s" data-a="atk" data-d="1">+</button><span>HP</span><button class="btn s" data-a="chp" data-d="-1">-</button><button class="btn s" data-a="chp" data-d="1">+</button></div>
       <select id="stsel"><option value="">Status…</option>${STAT.map(s=>`<option>${s}</option>`).join('')}<option value="*">Custom note…</option></select>`}
@@ -281,9 +282,15 @@ function render(){
   $('endBtn').textContent=turn===null?'End turn':turn===pid?'End my turn':"End opponent's turn"}
 
 /* ===== Actions ===== */
+function isInst(c){return String(meta(c.id)[3]).toLowerCase()==='instant'}
+function playInstant(c){
+  pub('util:reveal',{pid,id:c.id});
+  take(c);c.atk=c.hp=0;c.st=[];c.up=true;me.discard.push(c);
+  say(`${myName} played ${meta(c.id)[1]} (instant) and discarded it`);sync()}
 function take(c){for(const k of['hand','discard','deck','side']){const x=me[k].indexOf(c);if(x>=0){me[k].splice(x,1);return}}for(const n in me.zones)if(me.zones[n]===c)me.zones[n]=null}
 function moveSel(dest){
   const c=mine(sel);if(!c)return;
+  if(dest in ZN&&isInst(c)&&!zc().includes(c)&&!me.discard.includes(c)&&place!=='down'){playInstant(c);return}
   if(dest in ZN&&me.zones[dest]&&me.zones[dest]!==c){note(ZN[dest]+' is occupied. Move that card first.');return}
   const fromPile=!zc().includes(c),[k,how]=dest.split(':'),DN={deck:'their Main Deck',side:'their Eraser Cap Deck'};
   if(k==='side'&&String(c.id).toLowerCase()!==CAPCARD){note('Only Eraser Cap cards can go in the Eraser deck.');return}
@@ -313,6 +320,7 @@ function act(a,d){
   else if(a==='dk'){dk=dk===d.w?null:d.w;dkUp=false;const nm=d.w==='deck'?'their Main Deck':'their Eraser Cap Deck';say(dk?`${myName} is looking through ${nm} (face-down)`:`${myName} finished looking through ${nm}`)}
   else if(a==='dkup'&&dk){dkUp=!dkUp;if(!dkUp)view=null;say(`${myName} turned their deck search ${dkUp?'face-up (looking at the cards)':'face-down'}`)}
   else if(c&&a==='reveal'){pub('util:reveal',{pid,id:c.id});say(`${myName} revealed ${meta(c.id)[1]}`);return}
+  else if(c&&a==='play'&&isInst(c)){playInstant(c);return}
   else if(c&&a==='flip'&&zc().includes(c)){c.up=!c.up;say(`${myName} flipped a card ${c.up?'face-up ('+meta(c.id)[1]+')':'face-down'}`)}
   else if(c&&a==='tohand'){moveSel('hand');return}
   else if(c&&a==='todisc'){moveSel('discard');return}
