@@ -61,7 +61,7 @@ hr{border:0;border-top:4px dashed var(--muted);margin:6px 0 24px}
   <div class="row"><button class="btn alt" data-go="builder">Deck Builder</button><button class="btn alt" id="howBtn">How To Play</button><button class="btn alt" data-go="debug">Card scan</button></div>
   <div id="how" hidden>
     <p>Share a room code with a friend. A room holds 2 players. Everything is manual, like a real table.</p>
-    <p>Each player starts at 15 HP and 3 Eraser Caps. Click a number to type a new value. Decks are 1 to 15 cards. Eraser Cap cards (000002) sit in their own deck, and you can draw from it instead of your Main Deck.</p>
+    <p>Each player starts at 15 HP and 3 Eraser Caps. Click a number to type a new value. Decks are 1 to 15 cards. Eraser Cap cards (000001) sit in their own deck, and you can draw from it instead of your Main Deck.</p>
     <p>Click your deck or side deck to draw. Click a card in your hand, then click an empty slot (Hidden L/R, Attack L/R) to play it. Hidden slots place cards face-down. With a card selected you can flip it, add ATK/HP counters, set status tags, or send it to hand or discard. Click your discard pile to browse it.</p>
   </div>
 </section>
@@ -177,7 +177,7 @@ const CARDS=[
   ["00003D","That One Guy Who Is Definitely Too Old To Be In School",4,"brawler","Hallway"] //Wowz so long UwU... The name you perv!
   //Thank god I'm done
 ];
-const BACK='000000',CAPCARD='000002',DEFAULT_CAPS=5,CAP=15,ZN={H_L:'Hidden L',H_R:'Hidden R',A_L:'Attack L',A_R:'Attack R'},STAT=['Bored','Distracted','Brain Rot','RSS','Mob','Ambidextrous'];
+const BACK='000000',CAPCARD='000001',DEFAULT_CAPS=5,CAP=15,ZN={H_L:'Hidden L',H_R:'Hidden R',A_L:'Attack L',A_R:'Attack R'},STAT=['Bored','Distracted','Brain Rot','RSS','Mob','Ambidextrous'];
 const $=id=>document.getElementById(id),esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const P=f=>new Promise((ok,no)=>f((e,r)=>e?no(e):ok(r))),rid=()=>Math.random().toString(36).slice(2,9);
 const META={},FILES={};CARDS.forEach(c=>META[c[0].toLowerCase()]=c);
