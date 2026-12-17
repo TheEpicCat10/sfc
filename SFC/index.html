@@ -1,376 +1,369 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>SFC DOJO TEST</title>
-    <!-- Load Ably JavaScript SDK -->
-    <script src="https://cdn.ably.com/lib/ably.min-1.js"></script>
-    <!-- Pixel fonts (falls back to monospace if they can't load) -->
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet">
-    <style>
-        :root {
-            --felt: #1b5a48; --felt-2: #185040;
-            --panel: #0d2f26; --slot: #091f19; --ink: #1a1030;
-            --text: #e8efe0; --muted: #8fb3a1;
-            --gold: #f4b942; --gold-dark: #b97b1c;
-            --good: #5fd068; --bad: #e8554a; --warn: #f4b942;
-            --body: "VT323", ui-monospace, "Courier New", monospace;
-            --display: "Press Start 2P", ui-monospace, "Courier New", monospace;
-        }
-        * { box-sizing: border-box; }
-
-        /* Felt table with a square checker pattern */
-        html { background: conic-gradient(var(--felt-2) 25%, var(--felt) 0 50%, var(--felt-2) 0 75%, var(--felt) 0) 0 0 / 16px 16px; }
-        body { max-width: 960px; margin: 0 auto; padding: 32px 20px 56px; font: 22px/1.2 var(--body); color: var(--text); }
-
-        h1 { margin: 0 0 32px 8px; font: clamp(16px, 4vw, 26px)/1.4 var(--display); text-shadow: 4px 4px 0 var(--ink); }
-        h2 { margin: 0 0 16px; font: 14px/1.4 var(--display); color: var(--gold); }
-        h3 { margin: 24px 0 0; font: 12px/1.4 var(--display); }
-
-        /* Pixel border: four offset strips leave the corners notched */
-        .panel, .btn, input[type="text"], .card, #log, #bar, #slot {
-            box-shadow: 0 -4px 0 0 var(--edge, var(--ink)), 0 4px 0 0 var(--edge, var(--ink)),
-                        -4px 0 0 0 var(--edge, var(--ink)), 4px 0 0 0 var(--edge, var(--ink));
-        }
-        .panel { background: var(--panel); padding: 20px; margin: 0 8px 40px; }
-
-        /* Buttons */
-        .btn { font: 12px/1 var(--display); color: var(--ink); background: var(--gold); border: 0; padding: 14px 18px; margin: 4px; cursor: pointer;
-               box-shadow: 0 -4px 0 0 var(--ink), 0 4px 0 0 var(--ink), -4px 0 0 0 var(--ink), 4px 0 0 0 var(--ink), inset 0 -4px 0 0 var(--gold-dark); }
-        .btn:hover { background: #ffc95c; }
-        .btn:active { transform: translateY(4px);
-               box-shadow: 0 -4px 0 0 var(--ink), 0 4px 0 0 var(--ink), -4px 0 0 0 var(--ink), 4px 0 0 0 var(--ink), inset 0 4px 0 0 var(--gold-dark); }
-        .btn.alt { background: var(--muted); box-shadow: 0 -4px 0 0 var(--ink), 0 4px 0 0 var(--ink), -4px 0 0 0 var(--ink), 4px 0 0 0 var(--ink), inset 0 -4px 0 0 #5c7a6c; }
-        .btn.alt:hover { background: #a6c6b6; }
-        .btn:focus-visible, input:focus-visible, #log:focus-visible { outline: 4px solid var(--gold); outline-offset: 8px; }
-
-        /* Chat */
-        #messages { min-height: 72px; margin: 4px 4px 20px; padding: 10px 14px; background: var(--slot); box-shadow: 0 -4px 0 0 var(--ink), 0 4px 0 0 var(--ink), -4px 0 0 0 var(--ink), 4px 0 0 0 var(--ink); }
-        #messages:empty::before { content: "No messages yet. Type one below."; color: var(--muted); }
-        #messages p { margin: 4px 0; padding-left: 12px; border-left: 4px solid var(--gold); overflow-wrap: anywhere; }
-        .row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; }
-        input[type="text"] { flex: 1 1 220px; min-width: 0; margin: 4px; padding: 10px 12px; font: 22px var(--body); color: var(--text); background: var(--slot); border: 0; caret-color: var(--gold);
-               box-shadow: 0 -4px 0 0 var(--ink), 0 4px 0 0 var(--ink), -4px 0 0 0 var(--ink), 4px 0 0 0 var(--ink), inset 4px 4px 0 0 rgba(0,0,0,.35); }
-        input::placeholder { color: var(--muted); }
-
-        /* Status LEDs */
-        .status { display: flex; flex-wrap: wrap; gap: 12px 32px; margin-bottom: 16px; }
-        .stat { display: inline-flex; align-items: center; gap: 12px; }
-        .led { width: 14px; height: 14px; background: var(--warn); box-shadow: 0 0 0 3px var(--ink); }
-        .stat[data-tone="good"] .led { background: var(--good); }
-        .stat[data-tone="bad"] .led { background: var(--bad); }
-        .stat strong { font-weight: normal; color: var(--gold); }
-
-        /* Toolbar and progress bar */
-        .toolbar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px 24px; margin: 8px 4px 0; }
-        .toolbar .checks { display: flex; flex-wrap: wrap; gap: 8px 24px; }
-        .check { display: inline-flex; align-items: center; gap: 12px; cursor: pointer; }
-        .check input { appearance: none; -webkit-appearance: none; width: 16px; height: 16px; margin: 4px; background: var(--slot); cursor: pointer;
-               box-shadow: 0 -4px 0 0 var(--text), 0 4px 0 0 var(--text), -4px 0 0 0 var(--text), 4px 0 0 0 var(--text); }
-        .check input:checked { background: var(--gold);
-               box-shadow: 0 -4px 0 0 var(--text), 0 4px 0 0 var(--text), -4px 0 0 0 var(--text), 4px 0 0 0 var(--text), inset 0 0 0 3px var(--slot); }
-        #bar { position: relative; display: flex; height: 20px; margin: 20px 4px 24px; background: var(--slot); overflow: hidden; }
-        #bar::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: repeating-linear-gradient(90deg, transparent 0 8px, var(--slot) 8px 12px); }
-        #barOk { background: var(--good); }
-        #barBad { background: var(--bad); }
-
-        /* Card grid */
-        #cardGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 20px 16px; padding: 4px; }
-        .card { --edge: #5d7f70; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 8px; border: 0; background: var(--slot); color: var(--text); font: 17px/1 var(--body); cursor: pointer; overflow-wrap: anywhere; }
-        .card:hover { transform: translateY(-4px); }
-        .card:active { transform: translateY(2px); }
-        .card[hidden] { display: none; }
-        .card.ok { --edge: var(--good); }
-        .card.failed { --edge: var(--bad); }
-        .card.sent { --edge: var(--gold); background: #2a2310; }
-        .card img { width: 100%; aspect-ratio: 5 / 7; object-fit: contain; }
-        .card .miss { display: none; width: 100%; aspect-ratio: 5 / 7; align-items: center; justify-content: center; text-align: center; color: var(--bad); font: 10px/1.6 var(--display); }
-        .card.failed img { display: none; }
-        .card.failed .miss { display: flex; }
-
-        /* Round trip slot */
-        #lastReceived { display: flex; align-items: center; gap: 28px; margin: 28px 4px 8px; }
-        #slot { flex: none; width: 100px; aspect-ratio: 5 / 7; display: grid; place-items: center; background: var(--slot); }
-        #slot:has(#lastImg[hidden])::before { content: "?"; font: 20px var(--display); color: var(--muted); }
-        #lastImg { width: 100%; height: 100%; object-fit: contain; }
-        #lastName { color: var(--gold); }
-
-        /* Log */
-        #log { height: 220px; overflow: auto; margin: 16px 4px 12px; padding: 10px 12px; background: var(--slot); font: 19px/1.25 var(--body); }
-        #log:empty::before { content: "Nothing logged yet."; color: var(--muted); }
-        .line { white-space: pre-wrap; overflow-wrap: anywhere; }
-        .line.connection, .line.channel, .line.scan { color: var(--muted); }
-        .line.sent { color: var(--gold); }
-        .line.received { color: var(--good); }
-        .line.error, .line.image { color: var(--bad); }
-    </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SFC TCG Online</title>
+<script src="https://cdn.ably.com/lib/ably.min-1.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet">
+<style>
+:root{--felt:#1b5a48;--felt2:#185040;--panel:#0d2f26;--slot:#091f19;--ink:#1a1030;--text:#e8efe0;--muted:#8fb3a1;--gold:#f4b942;--gd:#b97b1c;--good:#5fd068;--bad:#e8554a;--body:"VT323",ui-monospace,monospace;--disp:"Press Start 2P",ui-monospace,monospace}
+*{box-sizing:border-box}
+html{background:conic-gradient(var(--felt2) 25%,var(--felt) 0 50%,var(--felt2) 0 75%,var(--felt) 0) 0 0/16px 16px}
+body{max-width:1100px;margin:0 auto;padding:24px 16px 48px;font:21px/1.2 var(--body);color:var(--text)}
+h1{font:clamp(14px,3.5vw,22px)/1.4 var(--disp);margin:0 8px 24px;text-shadow:4px 4px 0 var(--ink)}
+h2{font:13px/1.4 var(--disp);color:var(--gold);margin:0 0 14px}
+[hidden]{display:none!important}
+.bx,input,select,textarea,.btn{box-shadow:0 -4px 0 var(--e,var(--ink)),0 4px 0 var(--e,var(--ink)),-4px 0 0 var(--e,var(--ink)),4px 0 0 var(--e,var(--ink))}
+.panel{background:var(--panel);padding:18px;margin:0 8px 32px}
+.row{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin:8px 0}
+input,select,textarea{font:20px var(--body);color:var(--text);background:var(--slot);border:0;padding:8px 10px;margin:4px;min-width:0;caret-color:var(--gold)}
+textarea{width:100%;height:70px}
+.btn{font:11px/1 var(--disp);color:var(--ink);background:var(--gold);border:0;padding:12px 14px;margin:4px;cursor:pointer;box-shadow:0 -4px 0 var(--ink),0 4px 0 var(--ink),-4px 0 0 var(--ink),4px 0 0 var(--ink),inset 0 -4px 0 var(--gd)}
+.btn:active{transform:translateY(4px)}.btn.alt{background:var(--muted)}.btn.s{padding:6px 9px;font-size:10px}
+:focus-visible{outline:4px solid var(--gold);outline-offset:6px}
+.led{display:inline-block;width:14px;height:14px;background:var(--gold);box-shadow:0 0 0 3px var(--ink);margin:0 8px 0 18px}
+[data-tone=good] .led{background:var(--good)}[data-tone=bad] .led{background:var(--bad)}
+#stat{font:12px var(--body)}#stat b{font-weight:400;color:var(--gold)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:16px 12px;margin:10px 4px;max-height:360px;overflow:auto;padding:6px}
+.t{position:relative;cursor:pointer;font:15px/1 var(--body);text-align:center;background:var(--slot);padding:4px;--e:#5d7f70;overflow-wrap:anywhere}
+.t img,.c img,.pile img{width:100%;aspect-ratio:5/7;object-fit:contain;display:block}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:28px}.gcols{display:grid;grid-template-columns:minmax(0,1fr) 280px;gap:28px}
+@media(max-width:820px){.cols,.gcols{grid-template-columns:1fr}}
+i.pos{position:absolute;left:0;top:0;font:normal 9px/1 var(--disp);background:var(--gold);color:var(--ink);padding:3px}
+i.bd,i.stt{position:absolute;font:normal 9px/1 var(--disp);background:var(--ink);color:var(--gold);padding:3px}
+.bd{right:0;bottom:0}.stt{left:0;bottom:0;color:var(--good)}
+.side{margin:8px 8px 28px}.stats{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;margin-bottom:14px}
+.ed{cursor:pointer;color:var(--gold);min-width:24px;text-align:center}
+.field{display:flex;gap:18px;align-items:flex-start}.zr{display:flex;gap:16px;margin-bottom:16px}
+.z{position:relative;width:84px;aspect-ratio:5/7;background:var(--slot);--e:#3d6b5a}
+.z small{position:absolute;top:2px;left:4px;color:var(--muted);font-size:14px}
+.z .c{position:absolute;inset:0}.c{position:relative;cursor:pointer}.c.sel{outline:4px solid var(--gold);outline-offset:2px}
+.piles{display:flex;flex-direction:column;gap:14px}.pile{position:relative;width:60px;text-align:center;font-size:15px;background:var(--slot);cursor:pointer}
+.hand,.dl{display:flex;flex-wrap:wrap;gap:12px;min-height:60px;padding:8px;margin:8px 4px;background:var(--slot)}
+.hand .c{width:76px}.dl .c{width:62px}
+hr{border:0;border-top:4px dashed var(--muted);margin:6px 0 24px}
+#log,#dlog{height:200px;overflow:auto;background:var(--slot);padding:8px;margin:8px 4px;font-size:19px;overflow-wrap:anywhere}
+.m{color:var(--muted)}.pv{width:100%;max-width:200px;aspect-ratio:5/7;display:block;margin:0 auto 10px;background:var(--slot)}
+#turn{color:var(--gold)}
+.coinface{font:18px var(--disp);color:var(--gold);text-align:center;padding:18px 0;background:var(--slot);margin:6px 4px 10px}
+</style>
 </head>
 <body>
-    <h1>SFC DOJO TEST</h1>
+<h1>SFC Dojo <span id="stat" data-tone="warn"><span class="led"></span><b id="cs">connecting</b></span></h1>
 
-    <section class="panel">
-        <h2>Message Testing</h2>
-        <div id="messages"></div>
-        <div class="row">
-            <input type="text" id="chatInput" placeholder="Type a message…" />
-            <button class="btn" onclick="sendMessage()">Send</button>
-        </div>
-    </section>
+<section id="menu" class="panel bx">
+  <h2>Play</h2>
+  <div class="row"><input id="code" placeholder="Room code (A-Z, 0-9, -)" maxlength="24"><input id="pname" placeholder="Your name" maxlength="16"></div>
+  <div class="row"><select id="deckSel"></select><button class="btn" id="join">Join / Create Room</button></div>
+  <p id="menuMsg" class="m"></p>
+  <div class="row"><button class="btn alt" data-go="builder">Deck Builder</button><button class="btn alt" id="howBtn">How To Play</button><button class="btn alt" data-go="debug">Card scan</button></div>
+  <div id="how" hidden>
+    <p>Share a room code with a friend. A room holds 2 players. Everything is manual, like a real table.</p>
+    <p>Each player starts at 15 HP and 3 Eraser Caps. Click a number to type a new value. Decks are 1 to 15 cards. Eraser Cap cards (000002) sit in their own deck, and you can draw from it instead of your Main Deck.</p>
+    <p>Click your deck or side deck to draw. Click a card in your hand, then click an empty slot (Hidden L/R, Attack L/R) to play it. Hidden slots place cards face-down. With a card selected you can flip it, add ATK/HP counters, set status tags, or send it to hand or discard. Click your discard pile to browse it.</p>
+  </div>
+</section>
 
-    <!-- Debug screen -->
-    <section class="panel" id="debug">
-        <h2>Card debug</h2>
+<section id="builder" class="panel bx" hidden>
+  <div class="row"><h2>Deck Builder</h2><button class="btn alt s" data-go="menu">Back</button></div>
+  <div class="cols">
+    <div><input id="q" placeholder="Search id, name, type" style="width:100%"><div id="cat" class="grid"></div></div>
+    <div>
+      <div class="row"><input id="dname" placeholder="Deck name"><select id="loadSel"></select></div>
+      <div class="row"><button class="btn s" id="save">Save</button><button class="btn s" id="del">Delete</button><button class="btn s" id="dup">Duplicate</button><button class="btn s" id="clr">Clear</button></div>
+      <div id="cnt"></div>
+      <h2>Main</h2><div id="d_main" class="grid"></div><h2>Eraser Cap deck</h2><div class="row"><img id="capimg" alt="" style="width:56px;aspect-ratio:5/7"><button class="btn s" id="capm">-</button><b id="capn"></b><button class="btn s" id="capp">+</button></div>
+      <textarea id="io" placeholder="Export / import deck JSON"></textarea>
+      <div class="row"><button class="btn s alt" id="exp">Export</button><button class="btn s alt" id="imp">Import</button></div>
+    </div>
+  </div>
+</section>
 
-        <div class="status">
-            <span class="stat" data-tone="warn"><span class="led"></span>Connection <strong id="connState">initialized</strong></span>
-            <span class="stat" data-tone="warn"><span class="led"></span>Channel <strong id="chanState">initialized</strong></span>
-        </div>
+<section id="game" hidden>
+  <div class="row"><b id="roomLbl"></b><span id="turn"></span><button class="btn" id="endBtn" data-a="end">End turn</button><button class="btn s alt" data-a="leave">Leave room</button></div>
+  <div class="gcols">
+    <div>
+      <div id="oppSide" class="side"></div><hr><div id="meSide" class="side"></div>
+      <div id="hand" class="hand"></div>
+      <div id="dkv"></div>
+      <div class="row">
+        <button class="btn s" data-a="draw" data-src="deck" data-n="1">Draw 1</button><button class="btn s" data-a="draw" data-src="deck" data-n="3">Draw 3</button><button class="btn s" data-a="draw" data-src="deck" data-n="?">Draw X…</button>
+        <button class="btn s" data-a="draw" data-src="side" data-n="1">Draw Eraser Cap</button><button class="btn s alt" data-a="mill" data-src="deck" data-n="?">Discard from deck…</button>
+      </div>
+      <div class="row">
+        <button class="btn s alt" data-a="shuffle" data-src="deck">Shuffle deck</button><button class="btn s alt" data-a="shuffle" data-src="side">Shuffle Eraser deck</button>
+        <button class="btn s alt" data-a="dk" data-w="deck">Search deck</button><button class="btn s alt" data-a="dk" data-w="side">Search Eraser deck</button><button class="btn s alt" data-a="rematch">Rematch</button>
+      </div>
+    </div>
+    <div>
+      <div class="panel bx" style="margin:0 8px 24px"><h2>Coin flip (50-50)</h2><div id="coin" class="coinface">?</div><div id="coinh" class="m"></div><button class="btn" data-a="coin">Flip coin</button></div>
+      <div id="act" class="panel bx" style="margin:0 8px 24px"></div>
+      <div class="panel bx" style="margin:0 8px"><h2>Log</h2><div id="log"></div><div class="row"><input id="msg" placeholder="Chat…" style="flex:1"><button class="btn s" id="send">Send</button></div></div>
+    </div>
+  </div>
+</section>
 
-        <div class="toolbar">
-            <span id="cardSummary">Loading cards…</span>
-            <div class="checks">
-                <label class="check"><input type="checkbox" id="failedOnly"> Show failed only</label>
-            </div>
-        </div>
-        <div id="bar" aria-hidden="true"><span id="barOk"></span><span id="barBad"></span></div>
+<section id="debug" class="panel bx" hidden>
+  <div class="row"><h2>Card scan</h2><button class="btn alt s" data-go="menu">Back</button></div>
+  <p id="dsum" class="m">Scanning /cards/…</p>
+  <p class="m">Click a card to send its id to Ably (public-chat).</p>
+  <div id="dgrid" class="grid"></div><div id="dlog"></div>
+</section>
 
-        <div id="cardGrid"></div>
+<script>
+/* ===== Card database: [id, name, cost, "brawler"|"instant", type]. 000000 is the card back. ===== */
+const CARDS=[
+  ["000002","School Therapist",0,"instant","None"],
+  ["000003", "Nurse",0,"instant","None"],
+  ["000004","Faulty Computer",0,"instant","None"],
+  ["000005","Floor Loot",0,"instant","None"],
+  ["000006","Delivery Driver",0,"instant","None"],
+  ["000007","Lab Rat",0,"brawler","Science"],
+  ["000008","Midnight Study Session",0,"instant","None"],
+  ["000009","Test Retake",0,"instant","None"],
+  ["00000A","College Student",0,"brawler","Hallway"],
+  ["00000B","Play The Odds",0,"instant","None"],
+  ["00000C","Strange Blob",1,"brawler","Science"],
+  ["00000D","Average Joe",1,"brawler","Hallway"],
+  ["00000E","Eraser Eater",1,"instant","None"],
+  ["00000F","Lackie",1,"brawler","Hallway"],
+  ["000010","Mr. Trapezoid",1,"brawler","Hallway"],
+  ["000011","Unblocked Games",1,"instant","None"],
+  ["000012","Band Kid",1,"brawler","Hallway"],
+  ["000013","Orchesta Kid",1,"brawler","Hallway"],
+  ["000014","Dweeb",1,"brawler","Math"],
+  ["000015","Entitled Erik",1,"brawler","Math"],
+  ["000016","Power Outage",1,"instant","None"],
+  ["000017","Lost & Found",1,"instant","None"],
+  ["000018","Romeo & Juliet",1,"brawler","Writing"],
+  ["000019","Pencil Case",1,"instant","None"],
+  ["00001A","Mr. Flower",1,"brawler","Science"],
+  ["00001B","Math Test",1,"instant","None"],
+  ["00001C","Class Pet",1,"brawler","Writing"],
+  ["00001D","Answer Key",1,"instant","None"],
+  ["00001E","Water Bottle Cannon",1,"brawler","Science"],
+  ["00001F","Snack Snatcher",1,"brawler","Hallway"],
+  ["000020","Chemical Mixer",2,"brawler","Science"],
+  ["000021","WPM Master",2,"brawler","Writing"],
+  ["000022","Bathroom Sacrifice",2,"instant","None"],
+  ["000023","Math League",2,"brawler","Math"],
+  ["000024","Bookworm",2,"brawler","Writing"],
+  ["000025","Dealer",2,"brawler","Science"],
+  ["000026","Trinket Trader",2,"instant","None"],
+  ["000027","Research Project",2,"instant","None"],
+  ["000028","Movie Day",2,"instant","None"],
+  ["000029","Gen Alpha",1,"brawler","Hallway"],
+  ["00002A","Fair Trade",3,"instant","None"],
+  ["00002B","Bully",3,"brawler","Hallway"],
+  ["00002C","Quiet Kid",3,"brawler","Hallway"], //lol haiiii :3c
+  ["00002D","Human Calculator",3,"brawler","Math"],
+  ["00002E","Mrs. Rose",3,"brawler","Math"], //da best
+  ["00002F","Walter",3,"brawler","Science"],
+  ["000030","History Fanatic",3,"brawler","History"],
+  ["000031","The Pen",3,"brawler","Writing"],
+  ["000032","Mr. Wilson",3,"brawler","History"], //2nd best
+  ["000033","Teacher Veto",3,"instant","None"],
+  ["000034","Magikarp",4,"brawler","Water"],
+  ["000035","Bag Of Ice",4,"instant","None"],
+  ["000036","WW2 Enthusiast",4,"brawler","History"], //TODO: Nerf this Luna PLLLLLLLLLLLZ
+  ["000037","Pizza Party",4,"instant","None"],
+  ["000038","Sewer Rat",4,"brawler","Science"],
+  ["000039","Sneak Attack",4,"instant","None"],
+  ["00003A","Field Trip!",4,"instant","None"],
+  ["00003B","Energy Drink",4,"instant","None"],
+  ["00003C","Extra Credit",4,"instant","None"],
+  ["00003D","That One Guy Who Is Definitely Too Old To Be In School",4,"brawler","Hallway"] //Wowz so long UwU... The name you perv!
+  //Thank god I'm done
+];
+const BACK='000000',CAPCARD='000002',DEFAULT_CAPS=5,CAP=15,ZN={H_L:'Hidden L',H_R:'Hidden R',A_L:'Attack L',A_R:'Attack R'},STAT=['Bored','Distracted','Brain Rot','RSS','Mob','Ambidextrous'];
+const $=id=>document.getElementById(id),esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const P=f=>new Promise((ok,no)=>f((e,r)=>e?no(e):ok(r))),rid=()=>Math.random().toString(36).slice(2,9);
+const META={},FILES={};CARDS.forEach(c=>META[c[0].toLowerCase()]=c);
+if(!META[CAPCARD])META[CAPCARD]=[CAPCARD,'Eraser Cap','-','-','eraser cap'];
+const meta=id=>META[id]||[id,id,'?','?','?'],src=id=>'/cards/'+(FILES[String(id).toLowerCase()]||id)+'.svg',sg=n=>(n>0?'+':'')+n;
+const shuf=a=>{for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
+const go=n=>['menu','builder','game','debug'].forEach(s=>$(s).hidden=s!==n);
 
-        <div id="lastReceived">
-            <div id="slot"><img id="lastImg" alt="" hidden></div>
-            <div>Last card received from Ably<br><strong id="lastName">none yet</strong></div>
-        </div>
+/* ===== Ably connection (token from the Netlify function) ===== */
+const realtime=new Ably.Realtime({authUrl:'/.netlify/functions/ably-token'});
+const TONE={connected:'good',failed:'bad',suspended:'bad',closed:'bad',disconnected:'bad'};
+function led(){const s=realtime.connection.state;$('cs').textContent=s;$('stat').dataset.tone=TONE[s]||'warn'}
+function dbgLog(t){const l=$('dlog'),d=document.createElement('div');d.textContent=new Date().toLocaleTimeString()+' '+t;l.appendChild(d);l.scrollTop=l.scrollHeight}
+realtime.connection.on(c=>{led();dbgLog('connection: '+c.previous+' to '+c.current+(c.reason?' ('+c.reason.message+')':''))});led();
+const lobby=realtime.channels.get('public-chat');lobby.subscribe('card',m=>dbgLog('received '+m.data));
 
-        <h3>Log</h3>
-        <div id="log" role="log" tabindex="0"></div>
-        <button class="btn alt" id="clearLog" type="button">Clear log</button>
-    </section>
+/* ===== Card discovery: checks /cards/000001.svg, 000002.svg, ... in hex ===== */
+const ids=()=>[...new Set([...Object.keys(META),...Object.keys(FILES)])].filter(i=>i!==BACK&&i!==CAPCARD).sort();
+async function scan(){
+  const probe=u=>new Promise(r=>{const i=new Image();i.onload=()=>r(1);i.onerror=()=>r(0);i.src=u});
+  const find=async n=>{const h=n.toString(16).padStart(6,'0');for(const f of new Set([h,h.toUpperCase()]))if(await probe('/cards/'+f+'.svg'))return f};
+  let gap=0,n=1;
+  while(gap<8&&n<5000){const r=await Promise.all(Array.from({length:16},(_,k)=>find(n+k)));
+    for(const f of r){if(f){FILES[f.toLowerCase()]=f;gap=0}else if(++gap>=8)break}n+=16}
+  const have=Object.keys(FILES),noFile=Object.keys(META).filter(i=>!FILES[i]),noMeta=have.filter(i=>!META[i]);
+  $('dsum').textContent=`${have.length} card files found, ${CARDS.length} in the cards array.`+(noFile.length?` In array but no file: ${noFile.join(', ')}.`:'')+(noMeta.length?` File but not in array: ${noMeta.join(', ')}.`:'');
+  $('dgrid').innerHTML=have.sort().map(i=>tile(i,0,'dbg')).join('');build();
+}
 
-    <script>
-        // ---------- Settings ----------
-        const CARD_FOLDER = '/cards/';   // URL path of the folder (forward slashes, relative to the site root)
-        const CARD_EVENT  = 'card';      // Ably event name used when a card is clicked
+/* ===== Deck builder ===== */
+const LS='sfc_saved_decks',decks=()=>{try{return JSON.parse(localStorage.getItem(LS))||{}}catch(e){return{}}},store=d=>{try{localStorage.setItem(LS,JSON.stringify(d))}catch(e){}};
+const fresh=()=>({main:[],side:Array(DEFAULT_CAPS).fill(CAPCARD)});let cur=fresh();
+function fillSel(){const n=Object.keys(decks());$('deckSel').innerHTML=n.map(k=>`<option>${esc(k)}</option>`).join('');$('loadSel').innerHTML='<option value="">Load deck…</option>'+n.map(k=>`<option>${esc(k)}</option>`).join('')}
+function tile(id,n,b){const m=meta(id);return `<div class="t bx" data-b="${b}" data-id="${id}" title="${esc(m[1]+' | cost '+m[2]+' | '+m[3]+' | '+m[4])}"><img src="${src(id)}" alt="">${n?`<i class="bd">x${n}</i>`:''}<span>${esc(m[1])}</span></div>`}
+function build(){
+  const q=$('q').value.toLowerCase(),cnt=a=>a.reduce((o,i)=>(o[i]=(o[i]||0)+1,o),{});
+  $('cat').innerHTML=ids().filter(i=>meta(i).join(' ').toLowerCase().includes(q)).map(i=>tile(i,0,'add')).join('');
+  $('d_main').innerHTML=Object.entries(cnt(cur.main)).map(([i,n])=>tile(i,n,'rm')).join('');
+  $('capimg').src=src(CAPCARD);$('capn').textContent=cur.side.length;
+  const m=cur.main.length;$('cnt').textContent=`Main ${m}/${CAP}`+(m<1||m>CAP?` (warning: decks are 1 to ${CAP} cards)`:'')+`  Eraser Caps ${cur.side.length}`;
+}
+$('builder').onclick=e=>{const t=e.target.closest('[data-b]');if(!t)return;const id=t.dataset.id;
+  if(t.dataset.b==='add')cur.main.push(id);else{const x=cur.main.indexOf(id);if(x>=0)cur.main.splice(x,1)}build()};
+$('q').oninput=build;
+$('capm').onclick=()=>{cur.side.pop();build()};$('capp').onclick=()=>{cur.side.push(CAPCARD);build()};
+$('clr').onclick=()=>{cur=fresh();build()};
+$('save').onclick=()=>{const n=$('dname').value.trim();if(!n)return;const d=decks();d[n]={main:[...cur.main],side:[...cur.side]};store(d);fillSel();$('deckSel').value=n};
+$('del').onclick=()=>{const d=decks();delete d[$('dname').value.trim()];store(d);fillSel()};
+$('dup').onclick=()=>{const n=$('dname').value.trim();if(!n)return;$('dname').value=n+' copy';$('save').onclick()};
+$('loadSel').onchange=e=>{const v=e.target.value;if(v){const x=decks()[v];cur={main:[...x.main],side:x.side.map(()=>CAPCARD)};$('dname').value=v;build()}};
+$('exp').onclick=()=>{$('io').value=JSON.stringify(decks(),null,1)};
+$('imp').onclick=()=>{try{const o=JSON.parse($('io').value),d=decks();for(const k in o){const x=o[k];if(x&&Array.isArray(x.main))d[k]={main:x.main.map(String),side:(x.side||[]).map(()=>CAPCARD)}}store(d);fillSel()}catch(e){$('io').value='Invalid JSON: '+e.message}};
+$('dgrid').onclick=e=>{const t=e.target.closest('[data-id]');if(t)lobby.publish('card',t.dataset.id,err=>dbgLog(err?'error: '+err.message:'sent '+t.dataset.id))};
 
-        // A browser cannot list a folder, so the page finds the cards by checking
-        // for 000000.svg, 000001.svg, ... until a run of numbers in a row is missing.
-        const CARD_EXT         = '.svg';
-        const CARD_DIGITS      = 6;      // 000000 has 6 digits
-        const CARD_NUMBER_BASE = 16;     // 16 = hex (00000a after 000009); use 10 if the names count in decimal
-        const MAX_GAP          = 8;      // stop after this many missing numbers in a row
-        const MAX_CARDS        = 5000;   // safety limit
-        const BATCH_SIZE       = 16;     // files checked at the same time
+/* ===== Game state ===== */
+const pid=rid();const DKOPT=[['deck:top','Main Deck, top'],['deck:bottom','Main Deck, bottom'],['deck:shuf','Main Deck, shuffled in'],['side:top','Eraser deck, top'],['side:bottom','Eraser deck, bottom'],['side:shuf','Eraser deck, shuffled in']],PLOPT=[['auto','Placement: auto'],['up','Placement: face-up'],['down','Placement: face-down']];
+let dk=null,dkUp=false,place='auto',coinH=[],ch=null,myName='Player',oppName='',roomCode='',me=null,opp=null,sel=null,view=null,dv=null,turn=null,curDeck=null;
+const mk=id=>({i:rid(),id,up:true,atk:0,hp:0,st:[]});
+const zc=()=>Object.values(me.zones).filter(Boolean),mine=i=>[...me.hand,...zc(),...me.discard,...me.deck,...me.side].find(c=>c.i===i);
+const label=c=>c.up?meta(c.id)[1]:'a face-down card';
+function resetMe(){me={hp:15,caps:3,deck:shuf(curDeck.main.map(mk)),side:shuf(curDeck.side.map(()=>mk(CAPCARD))),hand:[],discard:[],zones:{H_L:null,H_R:null,A_L:null,A_R:null}};sel=view=dv=dk=null;dkUp=false}
+const V=()=>({hp:me.hp,caps:me.caps,deck:me.deck.length,side:me.side.length,hand:me.hand.length,zones:me.zones,discard:me.discard});
+function pubState(){const v=V(),z={};for(const n in ZN){const c=v.zones[n];z[n]=c?{...c,id:c.up?c.id:null}:null}
+  return{pid,hp:v.hp,caps:v.caps,deck:v.deck,side:v.side,hand:v.hand,zones:z,discard:v.discard.map(c=>c.up?c.id:null)}}
+const pub=(n,d)=>ch&&ch.publish(n,d,e=>e&&note('Send failed: '+e.message));
+const sync=()=>{pub('table:sync',pubState());render()};
+const say=t=>pub('chat:msg',{sender:myName,text:t,system:true});
+function addLog(who,t,sys){const l=$('log'),d=document.createElement('div');if(sys)d.className='m';
+  d.textContent=(who?who+': ':'')+t;l.appendChild(d);while(l.children.length>200)l.firstChild.remove();l.scrollTop=l.scrollHeight}
+const note=t=>addLog('',t,1);
 
-        // ---------- Ably ----------
-        // Initialize Ably using the Netlify Function auth endpoint
-        const realtime = new Ably.Realtime({
-            authUrl: '/.netlify/functions/ably-token'
-        });
+/* ===== Rendering ===== */
+function card(c,own,pos,fd){const img=src(!fd&&c.up&&c.id?c.id:BACK);
+  const b=(c.atk||c.hp?`<i class="bd">${sg(c.atk)}/${sg(c.hp)}</i>`:'')+(c.st&&c.st.length?`<i class="stt" title="${esc(c.st.join(', '))}">${esc(c.st.map(s=>s.slice(0,2)).join(' '))}</i>`:'');
+  return `<div class="c${c.i===sel?' sel':''}" data-card="${c.i}" data-own="${+own}"><img src="${img}" alt="">${pos?`<i class="pos">${pos}</i>`:''}${b}</div>`}
+function side(own){
+  const p=own?V():(opp||{hp:'-',caps:'-',deck:0,side:0,hand:0,zones:{},discard:[]}),w=own?'me':'opp';
+  const st=(k,l,v)=>own?`<span>${l}</span><button class="btn s" data-a="${k}" data-d="-1">-</button><b class="ed" data-a="edit" data-k="${k}">${v}</b><button class="btn s" data-a="${k}" data-d="1">+</button>`:`<span>${l} <b>${v}</b></span>`;
+  const Z=n=>{const c=p.zones[n];return `<div class="z bx" data-zone="${n}" data-own="${+own}"><small>${ZN[n]}</small>${c?card(c,own):''}</div>`};
+  const pile=(l,n,a)=>`<div class="pile bx" ${a}><img src="${src(BACK)}" alt=""><b>${n}</b><br>${l}</div>`;
+  const dc=own?p.discard:p.discard,rows=own?['A','H']:['H','A'];
+  return `<div class="stats"><b>${own?esc(myName):esc(oppName||'Opponent')}</b>${st('hp','HP',p.hp)}${st('caps','Caps',p.caps)}${own?'<button class="btn s alt" data-a="reset">Reset to 3</button>':''}<span class="m">Hand ${p.hand}</span></div>
+  <div class="field"><div>${rows.map(r=>`<div class="zr">${Z(r+'_L')}${Z(r+'_R')}</div>`).join('')}</div>
+  <div class="piles">${pile('Discard '+p.discard.length,'','data-a="dv" data-w="'+w+'"')}${pile('Deck',p.deck,own?'data-a="draw" data-src="deck" data-n="1"':'')}${pile('Eraser',p.side,own?'data-a="draw" data-src="side" data-n="1"':'')}</div></div>
+  ${dv===w?`<div class="dl">${dc.map(c=>card(c,own)).join('')||'<span class="m">Discard is empty.</span>'}</div>`:''}`}
+function actHtml(){
+  const c=sel&&mine(sel),m=view?meta(view):null;
+  let h=m?`<img class="pv" src="${src(view)}" alt=""><p>${esc(m[1])}<br><span class="m">cost ${esc(m[2])} | ${esc(m[3])} | ${esc(m[4])}</span></p>`:'<p class="m">Click a card to inspect it.</p>';
+  if(c){const f=zc().includes(c);h+=`<div class="row">${f?'<button class="btn s" data-a="flip">Flip</button>':''}<button class="btn s alt" data-a="tohand">To hand</button><button class="btn s alt" data-a="todisc">To discard</button><button class="btn s alt" data-a="reveal">Reveal</button></div>
+    <div class="row"><select id="dksel"><option value="">Put in deck…</option>${DKOPT.filter(o=>o[0][0]==='d'||String(c.id).toLowerCase()===CAPCARD).map(o=>`<option value="${o[0]}">${o[1]}</option>`).join('')}</select><select id="plsel">${PLOPT.map(o=>`<option value="${o[0]}"${o[0]===place?' selected':''}>${o[1]}</option>`).join('')}</select></div>`;
+    if(f)h+=`<div class="row"><span>ATK</span><button class="btn s" data-a="atk" data-d="-1">-</button><button class="btn s" data-a="atk" data-d="1">+</button><span>HP</span><button class="btn s" data-a="chp" data-d="-1">-</button><button class="btn s" data-a="chp" data-d="1">+</button></div>
+      <select id="stsel"><option value="">Status…</option>${STAT.map(s=>`<option>${s}</option>`).join('')}<option value="*">Custom note…</option></select>`}
+  return h}
+function render(){
+  if(!me)return;if(sel&&!mine(sel))sel=null;
+  $('oppSide').innerHTML=side(false);$('meSide').innerHTML=side(true);
+  $('hand').innerHTML=me.hand.map(c=>card(c,1)).join('')||'<span class="m">Hand is empty. Click your deck to draw.</span>';
+  $('act').innerHTML=actHtml();$('roomLbl').textContent='Room '+roomCode;
+  const dl=dk&&me[dk];$('dkv').innerHTML=dl?`<div class="dl"><div style="width:100%"><b>${dk==='deck'?'Main Deck':'Eraser Cap deck'}, top first.${dkUp?' Cards are face-up.':' Cards are face-down: pick by position without seeing the rest.'}</b> <button class="btn s" data-a="dkup">${dkUp?'Turn face-down':'Turn face-up'}</button> <button class="btn s alt" data-a="dk" data-w="${dk}">Close</button></div>${dl.map((c,k)=>card(c,1,k+1,!dkUp)).join('')||'<span class="m">Empty.</span>'}</div>`:'';
+  $('turn').textContent=turn===null?'Turn not started':turn===pid?'Your turn':"Opponent's turn";
+  $('endBtn').textContent=turn===null?'End turn':turn===pid?'End my turn':"End opponent's turn"}
 
-        // Connect to a specific channel
-        const channel = realtime.channels.get('public-chat');
+/* ===== Actions ===== */
+function take(c){for(const k of['hand','discard','deck','side']){const x=me[k].indexOf(c);if(x>=0){me[k].splice(x,1);return}}for(const n in me.zones)if(me.zones[n]===c)me.zones[n]=null}
+function moveSel(dest){
+  const c=mine(sel);if(!c)return;
+  if(dest in ZN&&me.zones[dest]&&me.zones[dest]!==c){note(ZN[dest]+' is occupied. Move that card first.');return}
+  const fromPile=!zc().includes(c),[k,how]=dest.split(':'),DN={deck:'their Main Deck',side:'their Eraser Cap Deck'};
+  if(k==='side'&&String(c.id).toLowerCase()!==CAPCARD){note('Only Eraser Cap cards can go in the Eraser deck.');return}
+  take(c);let msg;
+  if(dest in ZN){c.up=place==='up'?true:place==='down'?false:dest[0]==='H'?false:(fromPile?true:c.up);me.zones[dest]=c;msg=`moved ${c.up?meta(c.id)[1]:'a card'} to ${ZN[dest]}`}
+  else{c.atk=c.hp=0;c.st=[];c.up=true;
+    if(DN[k]){const a=me[k];how==='top'?a.unshift(c):a.push(c);if(how==='shuf')shuf(a);msg=how==='shuf'?`shuffled a card into ${DN[k]}`:`put a card on the ${how} of ${DN[k]}`}
+    else{if(k==='discard')c.up=place!=='down';me[k].push(c);msg=`moved ${k==='discard'&&c.up?meta(c.id)[1]:'a card'} to ${k}`}}
+  say(`${myName} ${msg}`);sync()}
+function act(a,d){
+  const c=sel&&mine(sel);
+  if(a==='hp'||a==='caps'){const o=me[a];me[a]=Math.max(0,o+ +d.d);say(`${myName} set ${a==='hp'?'HP':'Eraser Caps'} ${o} to ${me[a]}`)}
+  else if(a==='edit'){const v=parseInt(prompt('Set '+(d.k==='hp'?'HP':'Eraser Caps')+' to:',me[d.k]),10);if(isNaN(v))return;const o=me[d.k];me[d.k]=Math.max(0,v);say(`${myName} set ${d.k==='hp'?'HP':'Eraser Caps'} ${o} to ${me[d.k]}`)}
+  else if(a==='reset'){me.caps=3;say(`${myName} reset Eraser Caps to 3`)}
+  else if(a==='draw'||a==='mill'){
+    let n=d.n==='?'?parseInt(prompt(a==='draw'?'Draw how many cards?':'Discard how many cards from the top of the deck?','1'),10):+d.n,k=0;if(!(n>0))return;
+    while(n--&&me[d.src].length){const c=me[d.src].shift();if(a==='draw')me.hand.push(c);else{c.up=true;me.discard.push(c)}k++}
+    const DN=d.src==='deck'?'the Main Deck':'the Eraser Cap Deck';
+    say(a==='draw'?`${myName} drew ${k} from ${DN}`:`${myName} discarded ${k} from the top of ${DN}${k?': '+me.discard.slice(me.discard.length-k).map(c=>meta(c.id)[1]).join(', '):''}`)}
+  else if(a==='shuffle'){shuf(me[d.src]);say(`${myName} shuffled ${d.src==='deck'?'their Main Deck':'their Eraser Cap Deck'}`)}
+  else if(a==='coin'){pub('util:coin',{pid,name:myName,result:crypto.getRandomValues(new Uint8Array(1))[0]&1?'Heads':'Tails'});return}
+  else if(a==='end'){if(!opp){note('Wait for an opponent first.');return}
+    const mineT=turn!==opp.pid;pub('util:turn',{next:mineT?opp.pid:pid});say(`${myName} ended ${mineT?'their':"the opponent's"} turn`);return}
+  else if(a==='rematch'){if(confirm('Reset the board for both players?'))pub('util:rematch',{});return}
+  else if(a==='leave'){leave();return}
+  else if(a==='dv'){dv=dv===d.w?null:d.w;render();return}
+  else if(a==='dk'){dk=dk===d.w?null:d.w;dkUp=false;const nm=d.w==='deck'?'their Main Deck':'their Eraser Cap Deck';say(dk?`${myName} is looking through ${nm} (face-down)`:`${myName} finished looking through ${nm}`)}
+  else if(a==='dkup'&&dk){dkUp=!dkUp;if(!dkUp)view=null;say(`${myName} turned their deck search ${dkUp?'face-up (looking at the cards)':'face-down'}`)}
+  else if(c&&a==='reveal'){pub('util:reveal',{pid,id:c.id});say(`${myName} revealed ${meta(c.id)[1]}`);return}
+  else if(c&&a==='flip'&&zc().includes(c)){c.up=!c.up;say(`${myName} flipped a card ${c.up?'face-up ('+meta(c.id)[1]+')':'face-down'}`)}
+  else if(c&&a==='tohand'){moveSel('hand');return}
+  else if(c&&a==='todisc'){moveSel('discard');return}
+  else if(c&&(a==='atk'||a==='chp')){c[a==='atk'?'atk':'hp']+=+d.d;say(`${myName} changed ${label(c)}: ${sg(c.atk)} ATK, ${sg(c.hp)} HP`)}
+  else return;
+  sync()}
+$('game').onclick=e=>{
+  const a=e.target.closest('[data-a]');if(a){act(a.dataset.a,a.dataset);return}
+  const c=e.target.closest('[data-card]');
+  if(c){const own=c.dataset.own==='1',i=c.dataset.card;
+    if(own){sel=i;const x=mine(i);view=x&&!(dk&&!dkUp&&me[dk].includes(x))?x.id:null}else{sel=null;const o=opp&&[...Object.values(opp.zones),...opp.discard].find(x=>x&&x.i===i);view=o&&o.id}
+    render();return}
+  const z=e.target.closest('[data-zone]');if(z&&z.dataset.own==='1'&&sel)moveSel(z.dataset.zone)};
+$('game').onchange=e=>{const t=e.target;if(t.id==='plsel'){place=t.value;return}if(t.id==='dksel'){if(t.value)moveSel(t.value);return}if(t.id!=='stsel')return;const c=sel&&mine(sel);let v=t.value;if(!c||!v)return;
+  if(v==='*'){v=(prompt('Short note:')||'').trim().slice(0,20);if(!v)return}
+  const x=c.st.indexOf(v);if(x>=0)c.st.splice(x,1);else c.st.push(v);say(`${myName} toggled "${v}" on ${label(c)}`);sync()};
+const sendChat=()=>{const t=$('msg').value.trim();if(t&&ch){pub('chat:msg',{sender:myName,text:t});$('msg').value=''}};
+$('send').onclick=sendChat;$('msg').onkeydown=e=>{if(e.key==='Enter')sendChat()};
 
-        // ---------- Debug log ----------
-        const logEl = document.getElementById('log');
-        function log(kind, text) {
-            const line = document.createElement('div');
-            line.className = 'line ' + kind;
-            line.textContent = `${new Date().toLocaleTimeString()} ${kind}: ${text}`;
-            logEl.appendChild(line);
-            logEl.scrollTop = logEl.scrollHeight;
-        }
-        document.getElementById('clearLog').addEventListener('click', () => { logEl.textContent = ''; });
-
-        // Colors the status light: green = good, red = problem, yellow = in progress
-        const TONES = { connected: 'good', attached: 'good', failed: 'bad', suspended: 'bad', closing: 'bad', closed: 'bad', disconnected: 'bad' };
-        function showState(id, state) {
-            const el = document.getElementById(id);
-            el.textContent = state;
-            el.parentElement.dataset.tone = TONES[state] || 'warn';
-        }
-        showState('connState', realtime.connection.state);
-        showState('chanState', channel.state);
-
-        realtime.connection.on(change => {
-            showState('connState', change.current);
-            const reason = change.reason ? ` (${change.reason.message})` : '';
-            log('connection', `${change.previous} to ${change.current}${reason}`);
-        });
-        channel.on(change => {
-            showState('chanState', change.current);
-            const reason = change.reason ? ` (${change.reason.message})` : '';
-            log('channel', `${change.previous} to ${change.current}${reason}`);
-        });
-
-        // ---------- Chat (original behavior) ----------
-        // Listen for incoming messages
-        channel.subscribe('update', (message) => {
-            const box = document.getElementById('messages');
-            const p = document.createElement('p');
-            p.textContent = message.data;   // textContent so incoming text is never run as HTML
-            box.appendChild(p);
-        });
-
-        // Publish a message
-        function sendMessage() {
-            const input = document.getElementById('chatInput');
-            if (input.value.trim() === '') return;
-
-            channel.publish('update', input.value, (err) => {
-                if (err) {
-                    console.log('Unable to publish message; err = ' + err.message);
-                    log('error', 'could not send chat message: ' + err.message);
-                } else {
-                    input.value = '';
-                }
-            });
-        }
-        document.getElementById('chatInput').addEventListener('keydown', e => { if (e.key === 'Enter') sendMessage(); });
-
-        // ---------- Card debug ----------
-        const cards = [];        // filled in by discoverCards()
-        let scanning = true;
-
-        const grid = document.getElementById('cardGrid');
-        const failedOnly = document.getElementById('failedOnly');
-
-        function updateSummary() {
-            const count = s => cards.filter(c => c.status === s).length;
-            const ok = count('ok'), bad = count('failed'), total = cards.length || 1;
-            document.getElementById('cardSummary').textContent = scanning
-                ? `Scanning ${CARD_FOLDER}… ${cards.length} found so far`
-                : `${cards.length} cards found: ${ok} loaded, ${bad} failed, ${count('loading')} loading`;
-            document.getElementById('barOk').style.width = (ok / total * 100) + '%';
-            document.getElementById('barBad').style.width = (bad / total * 100) + '%';
-            cards.forEach(c => { c.el.hidden = failedOnly.checked && c.status !== 'failed'; });
-        }
-        failedOnly.addEventListener('change', updateSummary);
-
-        function setCardStatus(card, status) {
-            card.status = status;
-            card.el.classList.remove('loading', 'ok', 'failed');
-            card.el.classList.add(status);
-            if (status === 'failed') log('image', `could not load ${card.url}`);
-            updateSummary();
-        }
-
-        function sendCard(card) {
-            card.el.classList.add('sent');
-            setTimeout(() => card.el.classList.remove('sent'), 400);
-            channel.publish(CARD_EVENT, card.name, (err) => {
-                if (err) log('error', `could not send “${card.name}”: ${err.message}`);
-                else log('sent', card.name);
-            });
-        }
-
-        // Builds one tile. exists = false adds a red "not found" tile for a gap in the numbering.
-        function addCard(name, exists) {
-            const card = { name, url: CARD_FOLDER + name + CARD_EXT, status: 'loading', el: null };
-
-            const btn = document.createElement('button');
-            btn.type = 'button';
-            btn.className = 'card loading';
-            btn.title = card.url;
-
-            const img = new Image();
-            img.alt = name;
-
-            const miss = document.createElement('span');
-            miss.className = 'miss';
-            miss.textContent = 'not found';
-
-            const label = document.createElement('span');
-            label.textContent = name;
-
-            btn.append(img, miss, label);
-            btn.addEventListener('click', () => sendCard(card));
-
-            card.el = btn;
-            cards.push(card);
-            grid.appendChild(btn);
-
-            if (exists) {
-                img.onload  = () => setCardStatus(card, 'ok');
-                img.onerror = () => setCardStatus(card, 'failed');
-                img.src = card.url;
-            } else {
-                setCardStatus(card, 'failed');
-            }
-        }
-
-        // ---------- Find the cards in the folder ----------
-        const cardName = i => i.toString(CARD_NUMBER_BASE).padStart(CARD_DIGITS, '0');
-
-        function probe(url) {
-            return new Promise(resolve => {
-                const img = new Image();
-                img.onload  = () => resolve(true);
-                img.onerror = () => resolve(false);
-                img.src = url;
-            });
-        }
-
-        // Returns the filename (without extension) if card number i exists, otherwise null.
-        // Tries lowercase hex first, then uppercase (a server like Netlify is case-sensitive).
-        async function findCard(i) {
-            const lower = cardName(i);
-            const names = lower.toUpperCase() === lower ? [lower] : [lower, lower.toUpperCase()];
-            for (const name of names) {
-                if (await probe(CARD_FOLDER + name + CARD_EXT)) return name;
-            }
-            return null;
-        }
-
-        async function discoverCards() {
-            let gap = [];            // missing numbers waiting to see if a later card exists
-            let found = 0, last = null, next = 0, done = false;
-
-            while (!done && next < MAX_CARDS) {
-                const numbers = Array.from({ length: Math.min(BATCH_SIZE, MAX_CARDS - next) }, (_, k) => next + k);
-                const results = await Promise.all(numbers.map(findCard));
-
-                for (let k = 0; k < numbers.length; k++) {
-                    if (results[k]) {
-                        gap.forEach(n => addCard(cardName(n), false));   // show holes inside the range
-                        gap = [];
-                        addCard(results[k], true);
-                        found++;
-                        last = results[k];
-                    } else {
-                        gap.push(numbers[k]);
-                        if (gap.length >= MAX_GAP) { done = true; break; }
-                    }
-                }
-                next += numbers.length;
-                updateSummary();
-            }
-
-            scanning = false;
-            updateSummary();
-            if (found === 0) {
-                log('error', `no cards found. Check that ${CARD_FOLDER}${cardName(0)}${CARD_EXT} opens in your browser (folder name, letter case, file extension).`);
-            } else {
-                log('scan', `found ${found} cards in ${CARD_FOLDER}, ${cardName(0)} to ${last}`);
-            }
-        }
-        discoverCards();
-
-        // Round trip check: show whatever card name comes back from Ably
-        channel.subscribe(CARD_EVENT, (message) => {
-            log('received', String(message.data));
-            document.getElementById('lastName').textContent = message.data;
-            const match = cards.find(c => c.name === message.data);
-            const lastImg = document.getElementById('lastImg');
-            if (match && match.status === 'ok') {
-                lastImg.src = match.url;
-                lastImg.alt = match.name;
-                lastImg.hidden = false;
-            } else {
-                lastImg.hidden = true;
-            }
-        });
-    </script>
+/* ===== Rooms: sfc-room:CODE, max 2 players (Ably presence) ===== */
+const norm=s=>s.trim().toUpperCase().replace(/[^A-Z0-9-]/g,'').slice(0,24);
+function wire(){
+  ch.subscribe('table:sync',m=>{const d=m.data;if(d.pid===pid)return;opp=d;opp.discard=d.discard.map((id,k)=>({i:'o'+k,id,up:!!id,atk:0,hp:0,st:[]}));render()});
+  ch.subscribe('chat:msg',m=>addLog(m.data.sender,m.data.text,m.data.system));
+  ch.subscribe('util:coin',m=>{const d=m.data;coinH.unshift(d.name+': '+d.result);coinH.length=Math.min(coinH.length,5);$('coin').textContent=d.result;$('coinh').textContent=coinH.join(' | ');addLog('',`${d.name} flipped a coin: ${d.result}`,1)});
+  ch.subscribe('util:reveal',m=>{if(m.data.pid!==pid){view=m.data.id;render()}});
+  ch.subscribe('util:turn',m=>{turn=m.data.next;render()});
+  ch.subscribe('util:rematch',()=>{resetMe();turn=null;note('Rematch: board reset.');sync()});
+  ch.presence.subscribe('enter',m=>{if(m.data&&m.data.pid!==pid){oppName=m.data.name;note(oppName+' joined.');sync()}});
+  ch.presence.subscribe('leave',()=>ch.presence.get((e,l)=>{if(!e&&!l.some(x=>x.data&&x.data.pid!==pid)){if(opp)note((oppName||'Opponent')+' left.');opp=null;oppName='';render()}}))}
+async function join(){
+  const msg=t=>$('menuMsg').textContent=t,code=norm($('code').value),dn=$('deckSel').value,d=decks()[dn];
+  if(!code)return msg('Enter a room code (letters, numbers and hyphens).');
+  if(!d||!d.main.length)return msg('Build and save a deck first (Deck Builder).');
+  myName=$('pname').value.trim()||'Player';curDeck=d;roomCode=code;msg('Joining…');
+  const c=realtime.channels.get('sfc-room:'+code);
+  try{
+    await P(cb=>c.attach(cb));
+    const mem=await P(cb=>c.presence.get(cb));
+    if(mem.length>=2){await P(cb=>c.detach(cb));return msg('Room is full (2/2). Try another code.')}
+    ch=c;opp=null;oppName='';turn=null;resetMe();$('log').textContent='';coinH=[];$('coin').textContent='?';$('coinh').textContent='';wire();
+    const other=mem.find(x=>x.data&&x.data.pid!==pid);if(other)oppName=other.data.name;
+    await P(cb=>ch.presence.enter({role:'player',name:myName,pid,joinedAt:Date.now()},cb));
+    msg('');go('game');note('Joined room '+code+'. Waiting for an opponent…');sync()
+  }catch(e){ch=null;msg('Could not join: '+e.message)}}
+function leave(){const c=ch;ch=null;if(c){c.presence.leave(()=>{});c.unsubscribe();c.presence.unsubscribe();c.detach(()=>realtime.channels.release(c.name))}me=opp=null;go('menu')}
+$('join').onclick=join;$('code').onkeydown=e=>{if(e.key==='Enter')join()};
+$('howBtn').onclick=()=>{$('how').hidden=!$('how').hidden};
+document.addEventListener('click',e=>{const g=e.target.closest('[data-go]');if(g){go(g.dataset.go);if(g.dataset.go==='builder')build()}});
+window.addEventListener('beforeunload',()=>{if(ch)ch.presence.leave(()=>{})});
+fillSel();build();scan();
+</script>
 </body>
 </html>
